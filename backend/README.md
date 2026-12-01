@@ -24,7 +24,7 @@ curl localhost:8080/me -H "Authorization: Bearer <token>" -d '{"name":"Арма�
 ## Games
 
 | | |
-|---|---|
+| --- | --- |
 | `GET /venues` | venues with their open fields |
 | `GET /fields/{id}/slots?date=YYYY-MM-DD&minutes=60\|90\|120` | free starts that day `{start, end, rent}` |
 | `GET /games` | feed: collecting, or confirmed and seeking a replacement |
@@ -53,7 +53,7 @@ insert into business_members (business_id, player_id) select b.id, p.id from b, 
 ```
 
 | | |
-|---|---|
+| --- | --- |
 | `GET /biz/me` | the owner's businesses `{id, name}` |
 | `POST /biz/businesses {name, contactName, phone}` | sign up a business and own it, one per person (`has_business` 409, `bad_business` 400) |
 | `GET /biz/venues` | their venues with fields and tariffs |
@@ -67,6 +67,7 @@ insert into business_members (business_id, player_id) select b.id, p.id from b, 
 ## Errors
 
 `{"error": "<reason>"}`:
+
 - sign-in: `bad_email`, `bad_name`, `wrong_code` (with `attemptsLeft`), `code_burned`, `code_expired`, `too_many`, `unauthorized`
 - business (400): `bad_text`, `bad_tariffs`, `bad_booking`
 - games (409 unless noted): `place_taken`, `already_in_game`, `funding_closed`, `hold_expired`, `not_held`, `cannot_leave`, `too_late`, `slot_taken`, `closed`, `not_found` (404), `no_name` (403), `bad_game` (400)
