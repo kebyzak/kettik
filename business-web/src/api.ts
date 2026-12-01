@@ -1,5 +1,3 @@
-// The kettik API, same origin. Shapes match backend/README.md.
-
 export type Business = { id: string; name: string }
 export type Tariff = { days: number[]; from: number; to: number; price: number }
 export type Field = { id: string; name: string; tariffs: Tariff[] }
@@ -63,6 +61,8 @@ const reasons: Record<string, string> = {
   too_many: 'Слишком много попыток, попробуйте через час',
   unauthorized: 'Войдите заново',
   bad_text: 'Заполните название и адрес',
+  bad_business: 'Проверьте название, имя и телефон',
+  has_business: 'У вас уже есть бизнес, обновите страницу',
   bad_tariffs: 'Тарифы пересекаются или заполнены неверно',
   bad_booking: 'Проверьте время брони',
   slot_taken: 'Это время уже занято',

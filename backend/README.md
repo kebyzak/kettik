@@ -19,7 +19,7 @@ curl localhost:8080/auth/verify -d '{"email":"me@example.com","code":"123456"}'
 curl localhost:8080/me -H "Authorization: Bearer <token>" -d '{"name":"Арман"}'
 ```
 
-`GET /me`, `POST /auth/logout`.
+`GET /me` (`{id, name, email}`), `POST /auth/logout`.
 
 ## Games
 
@@ -43,7 +43,7 @@ A game's `status` is `funding`, `confirmed`, `expired` or `cancelled`. A place's
 
 ## Business
 
-A business and its owner are added by hand (owner is the only role); the owner then signs in to the cabinet with the usual email code:
+A person who signs in to the cabinet with no business fills in a form (`POST /biz/businesses`) and becomes its owner; owner is the only role. A business can also be added by hand:
 
 ```sql
 with b as (insert into businesses (name) values ('NIS Mangilik Arena') returning id),
@@ -55,6 +55,7 @@ insert into business_members (business_id, player_id) select b.id, p.id from b, 
 | | |
 |---|---|
 | `GET /biz/me` | the owner's businesses `{id, name}` |
+| `POST /biz/businesses {name, contactName, phone}` | sign up a business and own it, one per person (`has_business` 409, `bad_business` 400) |
 | `GET /biz/venues` | their venues with fields and tariffs |
 | `POST /biz/venues {businessId, name, address}`, `PUT /biz/venues/{id} {name, address}` | add, edit a venue |
 | `POST /biz/venues/{id}/fields {name}`, `PUT /biz/fields/{id} {name}` | add, rename a field |

@@ -1,4 +1,3 @@
-// Package auth signs players in with a 6-digit code sent to their email.
 package auth
 
 import (
@@ -24,7 +23,6 @@ import (
 	"kettik/internal/web"
 )
 
-// Same rules as mobile/lib/core/domain/auth.dart.
 const (
 	codeLife     = 10 * time.Minute
 	resendAfter  = 60 * time.Second
@@ -36,7 +34,8 @@ const (
 
 type Player struct {
 	ID   string  `json:"id"`
-	Name *string `json:"name"`
+	Name  *string `json:"name"`
+	Email string  `json:"email"`
 }
 
 type Sender func(ctx context.Context, email, code string) error
@@ -76,7 +75,6 @@ func (s *Service) code(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	code := sixDigits()
-	// Within resendAfter the old code stays and nothing is sent.
 	tag, err := s.db.Exec(r.Context(), `
 		insert into login_codes (email, code_hash) values ($1, $2)
 		on conflict (email) do update set code_hash = excluded.code_hash, sent_at = now(), attempts = 0
@@ -88,7 +86,6 @@ func (s *Service) code(w http.ResponseWriter, r *http.Request) {
 	}
 	if tag.RowsAffected() == 1 {
 		if err := s.send(r.Context(), email, code); err != nil {
-			// Drop the code so the player can ask again at once.
 			_, _ = s.db.Exec(context.WithoutCancel(r.Context()), `delete from login_codes where email = $1`, email)
 			web.Internal(w, err)
 			return
@@ -152,7 +149,6 @@ func (s *Service) verify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Deleting the code under the row lock makes a repeated verify fail with code_burned.
 	if _, err := tx.Exec(ctx, `delete from login_codes where email = $1`, email); err != nil {
 		web.Internal(w, err)
 		return
@@ -161,7 +157,7 @@ func (s *Service) verify(w http.ResponseWriter, r *http.Request) {
 	err = tx.QueryRow(ctx, `
 		insert into players (email) values ($1)
 		on conflict (email) do update set email = excluded.email
-		returning id::text, name`, email).Scan(&p.ID, &p.Name)
+		returning id::text, name, email`, email).Scan(&p.ID, &p.Name, &p.Email)
 	if err != nil {
 		web.Internal(w, err)
 		return
@@ -197,7 +193,6 @@ func (s *Service) burn(w http.ResponseWriter, tx pgx.Tx, email, reason string, e
 
 type playerKey struct{}
 
-// Require lets the request through only with a live session token.
 func (s *Service) Require(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
@@ -207,8 +202,8 @@ func (s *Service) Require(next http.HandlerFunc) http.HandlerFunc {
 		}
 		var p Player
 		err := s.db.QueryRow(r.Context(), `
-			select p.id::text, p.name from sessions s join players p on p.id = s.player_id
-			where s.token_hash = $1`, tokenHash(token)).Scan(&p.ID, &p.Name)
+			select p.id::text, p.name, p.email from sessions s join players p on p.id = s.player_id
+			where s.token_hash = $1`, tokenHash(token)).Scan(&p.ID, &p.Name, &p.Email)
 		if errors.Is(err, pgx.ErrNoRows) {
 			web.Fail(w, http.StatusUnauthorized, "unauthorized", nil)
 			return
@@ -221,7 +216,6 @@ func (s *Service) Require(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-// Me is the signed-in player; only valid behind Require.
 func Me(ctx context.Context) Player { return ctx.Value(playerKey{}).(Player) }
 
 func (s *Service) me(w http.ResponseWriter, r *http.Request) {
@@ -256,7 +250,6 @@ func (s *Service) logout(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// HMAC with a server secret, so a leaked table can't be brute-forced over the 10^6 codes.
 func (s *Service) hash(email, code string) []byte {
 	m := hmac.New(sha256.New, s.secret)
 	m.Write([]byte(email + "\x00" + code))
@@ -292,7 +285,6 @@ func parseName(raw string) (string, bool) {
 	return name, n >= 2 && n <= 40
 }
 
-// The API listens on loopback behind Caddy in prod (header_up X-Real-IP); only then is X-Real-IP trusted.
 func clientIP(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
@@ -306,7 +298,6 @@ func clientIP(r *http.Request) string {
 	return host
 }
 
-// shortcut: fixed hourly window kept in memory, reset on restart and per process; move to Postgres once there is more than one API instance.
 type limiter struct {
 	mu    sync.Mutex
 	start time.Time

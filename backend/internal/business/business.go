@@ -1,6 +1,3 @@
-// Package business is the API of kettik business, the venues' cabinet: venues,
-// fields, tariffs and the day calendar. Every query joins business_members, so
-// a member sees and changes only their own businesses.
 package business
 
 import (
@@ -28,6 +25,7 @@ func New(db *pgxpool.Pool, a *auth.Service) *Service { return &Service{db: db, a
 
 func (s *Service) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /biz/me", s.auth.Require(s.me))
+	mux.HandleFunc("POST /biz/businesses", s.auth.Require(s.addBusiness))
 	mux.HandleFunc("GET /biz/venues", s.auth.Require(s.venues))
 	mux.HandleFunc("POST /biz/venues", s.auth.Require(s.addVenue))
 	mux.HandleFunc("PUT /biz/venues/{id}", s.auth.Require(s.editVenue))
@@ -39,7 +37,6 @@ func (s *Service) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /biz/bookings/{id}", s.auth.Require(s.cancel))
 }
 
-// The member's own rows: $1 is always the signed-in player.
 const (
 	myVenue = `select v.id from venues v join business_members m on m.business_id = v.business_id and m.player_id = $1 where v.id = $2`
 	myField = `select f.id from fields f join venues v on v.id = f.venue_id
@@ -69,6 +66,61 @@ func (s *Service) me(w http.ResponseWriter, r *http.Request) {
 	web.WriteJSON(w, http.StatusOK, list)
 }
 
+func (s *Service) addBusiness(w http.ResponseWriter, r *http.Request) {
+	var in struct{ Name, ContactName, Phone string }
+	if !web.ReadJSON(w, r, &in) {
+		return
+	}
+	name, ok1 := text(in.Name, 80)
+	contact, ok2 := text(in.ContactName, 80)
+	phone, ok3 := text(in.Phone, 20)
+	digits := 0
+	for _, c := range phone {
+		switch {
+		case c >= '0' && c <= '9':
+			digits++
+		case !strings.ContainsRune("+-() ", c):
+			ok3 = false
+		}
+	}
+	if !ok1 || !ok2 || !ok3 || digits < 10 || digits > 15 {
+		web.Fail(w, http.StatusBadRequest, "bad_business", nil)
+		return
+	}
+	ctx := r.Context()
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		web.Internal(w, err)
+		return
+	}
+	defer tx.Rollback(ctx)
+	var has bool
+	err = tx.QueryRow(ctx, `select exists (select 1 from business_members where player_id = p.id)
+		from players p where p.id = $1 for update`, me(r)).Scan(&has)
+	if err != nil {
+		web.Internal(w, err)
+		return
+	}
+	if has {
+		web.Fail(w, http.StatusConflict, "has_business", nil)
+		return
+	}
+	var id string
+	err = tx.QueryRow(ctx, `
+		with b as (insert into businesses (name, contact_name, phone) values ($2, $3, $4) returning id)
+		insert into business_members (business_id, player_id) select id, $1 from b returning business_id::text`,
+		me(r), name, contact, phone).Scan(&id)
+	if err != nil {
+		web.Internal(w, err)
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
+		web.Internal(w, err)
+		return
+	}
+	web.WriteJSON(w, http.StatusCreated, map[string]string{"id": id, "name": name})
+}
+
 type fieldJSON struct {
 	ID      string           `json:"id"`
 	Name    string           `json:"name"`
@@ -83,7 +135,6 @@ type venueJSON struct {
 	Fields     []fieldJSON `json:"fields"`
 }
 
-// venues lists the member's venues with their fields and tariffs.
 func (s *Service) venues(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	rows, err := s.db.Query(ctx, `
@@ -200,8 +251,6 @@ func (s *Service) editField(w http.ResponseWriter, r *http.Request) {
 	s.exec(w, r, `update fields set name = $3 where id in (`+myField+`)`, me(r), r.PathValue("id"), name)
 }
 
-// setTariffs replaces the field's whole tariff list. Rooms keep the rent they
-// were created with.
 func (s *Service) setTariffs(w http.ResponseWriter, r *http.Request) {
 	var in struct{ Tariffs []booking.Tariff }
 	if !web.ReadJSON(w, r, &in) {
@@ -219,7 +268,6 @@ func (s *Service) setTariffs(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(ctx)
 	var fieldID string
-	// The field's row lock serializes two saves of its tariffs.
 	err = tx.QueryRow(ctx, `select id::text from fields where id in (`+myField+`) for update`, me(r), r.PathValue("id")).Scan(&fieldID)
 	if err != nil {
 		fail(w, err)
@@ -248,8 +296,8 @@ type bookingJSON struct {
 	FieldID string    `json:"fieldId"`
 	Start   time.Time `json:"start"`
 	End     time.Time `json:"end"`
-	Status  string    `json:"status"` // held (a game still funding) or confirmed
-	Kind    string    `json:"kind"`   // game, manual, block
+	Status  string    `json:"status"`
+	Kind    string    `json:"kind"`
 	Note    string    `json:"note"`
 	Game    *gameJSON `json:"game,omitempty"`
 }
@@ -258,12 +306,11 @@ type gameJSON struct {
 	Organizer string    `json:"organizer"`
 	Paid      int       `json:"paid"`
 	Size      int       `json:"size"`
-	Rent      int64     `json:"rent"` // tenge
+	Rent      int64     `json:"rent"`
 	Deadline  time.Time `json:"deadline"`
 	CreatedAt time.Time `json:"createdAt"`
 }
 
-// day lists every live booking holding a venue's time on one local date (YYYY-MM-DD).
 func (s *Service) day(w http.ResponseWriter, r *http.Request) {
 	day, err := time.ParseInLocation("2006-01-02", r.URL.Query().Get("date"), booking.Local)
 	if err != nil {
@@ -310,8 +357,6 @@ func (s *Service) day(w http.ResponseWriter, r *http.Request) {
 	web.WriteJSON(w, http.StatusOK, map[string]any{"bookings": list})
 }
 
-// addBooking takes a field's time for an offline client (manual) or closes it
-// (block). The database refuses an overlap with any live booking, kettik's included.
 func (s *Service) addBooking(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		FieldID    string
@@ -339,7 +384,6 @@ func (s *Service) addBooking(w http.ResponseWriter, r *http.Request) {
 	web.WriteJSON(w, http.StatusCreated, map[string]string{"id": id})
 }
 
-// cancel frees a booking; a kettik game is cancelled with a refund to every player who paid.
 func (s *Service) cancel(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	var id string
@@ -360,7 +404,6 @@ func (s *Service) cancel(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// exec runs one update of the member's row: no row means not theirs or gone.
 func (s *Service) exec(w http.ResponseWriter, r *http.Request, sql string, args ...any) {
 	tag, err := s.db.Exec(r.Context(), sql, args...)
 	if err != nil {
@@ -378,7 +421,6 @@ func fail(w http.ResponseWriter, err error) {
 	var pgErr *pgconn.PgError
 	switch {
 	case errors.Is(err, pgx.ErrNoRows), errors.As(err, &pgErr) && pgErr.Code == "22P02":
-		// not the member's, gone, or a malformed uuid
 		web.Fail(w, http.StatusNotFound, "not_found", nil)
 	case errors.As(err, &pgErr) && pgErr.Code == "23P01":
 		web.Fail(w, http.StatusConflict, "slot_taken", nil)
@@ -387,7 +429,6 @@ func fail(w http.ResponseWriter, err error) {
 	}
 }
 
-// text trims and checks a name or an address: 1 to max characters.
 func text(raw string, max int) (string, bool) {
 	t := strings.Join(strings.Fields(raw), " ")
 	n := utf8.RuneCountInString(t)

@@ -75,10 +75,16 @@ function Cabinet() {
   const [venueId, setVenueId] = useState('')
   const [tab, setTab] = useState<Tab>('calendar')
   const [error, setError] = useState('')
+  const [email, setEmail] = useState('')
 
   const reload = useCallback(async () => {
     try {
-      const [b, v] = await Promise.all([api<Business[]>('GET', '/biz/me'), api<Venue[]>('GET', '/biz/venues')])
+      const [b, v, p] = await Promise.all([
+        api<Business[]>('GET', '/biz/me'),
+        api<Venue[]>('GET', '/biz/venues'),
+        api<{ email: string }>('GET', '/me'),
+      ])
+      setEmail(p.email)
       setBusinesses(b)
       setVenues(v)
       setVenueId((id) => (v.some((x) => x.id === id) ? id : v[0]?.id ?? ''))
@@ -101,18 +107,7 @@ function Cabinet() {
   if (businesses === null) {
     return <main className="signin">{error ? <p className="error" role="alert">{error}</p> : <p>Загрузка…</p>}</main>
   }
-  if (businesses.length === 0) {
-    return (
-      <main className="signin">
-        <div className="card stack">
-          <Logo />
-          <h1>Этот email не подключён</h1>
-          <p className="muted">Напишите нам, и мы подключим вашу площадку к kettik business.</p>
-          <button className="quiet" onClick={signOut}>Выйти</button>
-        </div>
-      </main>
-    )
-  }
+  if (businesses.length === 0) return <SignUp email={email} onDone={reload} signOut={signOut} />
   const venue = venues.find((v) => v.id === venueId)
   return (
     <>
@@ -135,6 +130,7 @@ function Cabinet() {
           </label>
         )}
         {venues.length === 1 && <span className="pill">{venues[0].name}</span>}
+        <span className="muted">{email}</span>
         <button className="quiet" onClick={signOut}>Выйти</button>
       </header>
       {error && <p className="error page" role="alert">{error}</p>}
@@ -144,6 +140,50 @@ function Cabinet() {
         <Venues business={businesses[0]} venues={venues} reload={reload} />
       )}
     </>
+  )
+}
+
+function SignUp({ email, onDone, signOut }: { email: string; onDone: () => Promise<void>; signOut: () => void }) {
+  const [name, setName] = useState('')
+  const [contactName, setContactName] = useState('')
+  const [phone, setPhone] = useState('')
+  const { busy, error, run } = useAction()
+
+  return (
+    <main className="signin">
+      <form
+        className="card stack"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void run(async () => {
+            await api('POST', '/biz/businesses', { name, contactName, phone })
+            await onDone()
+          })
+        }}
+      >
+        <Logo />
+        <h1>Подключить площадку</h1>
+        <p className="muted">Вы вошли как {email}</p>
+        <label>
+          Название бизнеса
+          <input required maxLength={80} autoComplete="organization" value={name}
+            onChange={(e) => setName(e.target.value)} />
+        </label>
+        <label>
+          Ваше имя
+          <input required maxLength={80} autoComplete="name" value={contactName}
+            onChange={(e) => setContactName(e.target.value)} />
+        </label>
+        <label>
+          Телефон
+          <input type="tel" required maxLength={20} autoComplete="tel" placeholder="+7 700 000 00 00" value={phone}
+            onChange={(e) => setPhone(e.target.value)} />
+        </label>
+        {error && <p className="error" role="alert">{error}</p>}
+        <button className="primary" disabled={busy}>Подключить</button>
+        <button type="button" className="quiet" onClick={signOut}>Выйти</button>
+      </form>
+    </main>
   )
 }
 

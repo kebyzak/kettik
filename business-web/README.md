@@ -8,4 +8,4 @@ npm run dev     # http://localhost:5173/business/, proxies /auth and /biz to the
 npm run build   # dist/, served by Caddy under /business/
 ```
 
-A business and its owner are added by hand (backend/README.md, Business); the owner signs in with the email code.
+A person signs in with the email code; with no business yet, they fill in a form and become its owner (backend/README.md, Business).
