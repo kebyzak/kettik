@@ -40,6 +40,7 @@ func (s *Service) Routes(mux *http.ServeMux, dev bool) {
 	mux.HandleFunc("GET /fields/{id}/slots", s.slots)
 	mux.HandleFunc("GET /games", s.feed)
 	mux.HandleFunc("GET /games/{id}", s.game)
+	mux.HandleFunc("GET /g/{id}", s.invite)
 	mux.HandleFunc("POST /games", s.auth.Require(s.create))
 	mux.HandleFunc("GET /me/games", s.auth.Require(s.myGames))
 	mux.HandleFunc("POST /games/{id}/places/{n}/hold", s.auth.Require(s.act((*room).hold)))

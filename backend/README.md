@@ -46,6 +46,18 @@ update refunds set status = 'done' where payment_id = '…';
 update refunds set status = 'pending', attempts = 0, next_try = now() where payment_id = '…';
 ```
 
+## Invitation links
+
+`GET /g/{id}?lang=ru|kk|en` is a page about one game: what a chat shows under the link, and a button that opens the app (`kettik://open/g/{id}`).
+
+Android opens the link in the app at once, without the page, when the server vouches for the app's signing certificate. Set `ANDROID_CERTS` to its SHA-256 fingerprint, or to several separated by commas, and the API answers `GET /.well-known/assetlinks.json`. For a build signed with the debug key (`build.gradle.kts` does that for release too, for now):
+
+```sh
+keytool -list -v -keystore $HOME/.android/debug.keystore -alias androiddebugkey -storepass android
+```
+
+Android asks when the app is installed, so set it first, then reinstall the app. The host is in `mobile/android/app/src/main/AndroidManifest.xml`.
+
 ## Tests
 
 ```sh
@@ -73,6 +85,7 @@ curl localhost:8080/me -H "Authorization: Bearer <token>" -d '{"name":"Арма�
 | `GET /fields/{id}/slots?date=YYYY-MM-DD&minutes=60\|90\|120` | free starts that day `{start, end, rent}` |
 | `GET /games` | feed: collecting, or confirmed and seeking a replacement |
 | `GET /games/{id}` | one game |
+| `GET /g/{id}` | the same for a person: the invitation page |
 | `GET /me/games` | the player's games, past included, and those they wait for |
 | `POST /games {fieldId, start, end, size, teams, level}` | create; the organizer holds place 1 |
 | `POST /games/{id}/places/{n}/hold` | hold a free place, or a leaving one after confirmation |

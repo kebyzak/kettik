@@ -31,6 +31,7 @@ String rejectionText(AppLocalizations l, Rejection r) => switch (r) {
   Rejection.tooLate => l.rejectTooLate,
   Rejection.waitlistFirst => l.rejectWaitlistFirst,
   Rejection.placesOpen => l.rejectPlacesOpen,
+  Rejection.notFound => l.rejectNotFound,
   Rejection.offline => l.offline,
   Rejection.failed => l.tryAgain,
 };

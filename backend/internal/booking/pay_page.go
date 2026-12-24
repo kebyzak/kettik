@@ -148,7 +148,7 @@ func (s *Service) payOpen(w http.ResponseWriter, r *http.Request) {
 		s.payFail(w, r, err)
 		return
 	}
-	lang := payLang(r)
+	lang := pageLang(r)
 	done := page + "/done?lang=" + lang
 	s.paySay(w, r, http.StatusOK, payView{Text: "bank", Script: s.pays.halyk.Hosts.Script, Order: map[string]any{
 		"invoiceId":       invoice,
@@ -223,7 +223,7 @@ func (s *Service) payFail(w http.ResponseWriter, r *http.Request, err error) {
 }
 
 func (s *Service) paySay(w http.ResponseWriter, r *http.Request, status int, v payView) {
-	v.Lang = payLang(r)
+	v.Lang = pageLang(r)
 	text := payText[v.Lang]
 	v.Title, v.Text, v.Hint = text["title"], text[v.Text], text[v.Hint]
 	h := w.Header()
@@ -236,7 +236,7 @@ func (s *Service) paySay(w http.ResponseWriter, r *http.Request, status int, v p
 	}
 }
 
-func payLang(r *http.Request) string {
+func pageLang(r *http.Request) string {
 	if l := r.URL.Query().Get("lang"); payText[l] != nil {
 		return l
 	}

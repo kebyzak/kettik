@@ -95,6 +95,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'The game has a place open, no need for the waiting list.';
 
   @override
+  String get rejectNotFound =>
+      'There is no such game. Ask the organizer for a new link.';
+
+  @override
   String get offline => 'Can\'t reach the server. Check your connection.';
 
   @override
@@ -322,6 +326,27 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get organizer => 'host';
+
+  @override
+  String get invite => 'Invite players';
+
+  @override
+  String get inviteLead =>
+      'The link opens this game: line-up, time and free places.';
+
+  @override
+  String get inviteTelegram => 'Send in Telegram';
+
+  @override
+  String get inviteCopy => 'Copy link';
+
+  @override
+  String get inviteCopied => 'Link copied';
+
+  @override
+  String inviteText(String date, String time, String venue, String amount) {
+    return '$date, $time. Football, $venue. $amount per player.';
+  }
 
   @override
   String placeYours(int number) {

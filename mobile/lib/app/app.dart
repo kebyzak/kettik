@@ -7,6 +7,7 @@ import 'package:kettik/core/ui/parts.dart';
 import 'package:kettik/core/ui/theme.dart';
 import 'package:kettik/features/create/create_screen.dart';
 import 'package:kettik/features/feed/feed_screen.dart';
+import 'package:kettik/features/game/invited_screen.dart';
 import 'package:kettik/features/profile/profile_screen.dart';
 import 'package:kettik/l10n/app_localizations.dart';
 import 'package:kettik/core/ui/words.dart';
@@ -45,11 +46,19 @@ class KettikApp extends StatelessWidget {
             ...GlobalMaterialLocalizations.delegates,
           ],
           theme: kettikTheme(),
-          home: const Shell(),
+          // The only named routes are links the system opens the app with.
+          onGenerateRoute: (link) => _invited(link.name!),
+          onGenerateInitialRoutes: (link) => [
+            MaterialPageRoute<void>(builder: (_) => const Shell()),
+            if (link != Navigator.defaultRouteName) _invited(link),
+          ],
         ),
       );
     },
   );
+
+  static Route<void> _invited(String link) =>
+      MaterialPageRoute(builder: (_) => InvitedScreen(link: link));
 }
 
 class Shell extends StatefulWidget {

@@ -93,6 +93,10 @@ class AppLocalizationsKk extends AppLocalizations {
   String get rejectPlacesOpen => 'Ойында бос орын бар, күту тізімі қажет емес.';
 
   @override
+  String get rejectNotFound =>
+      'Мұндай ойын жоқ. Ұйымдастырушыдан жаңа сілтеме сұраңыз.';
+
+  @override
   String get offline => 'Сервермен байланыс жоқ. Интернетті тексеріңіз.';
 
   @override
@@ -309,6 +313,27 @@ class AppLocalizationsKk extends AppLocalizations {
 
   @override
   String get organizer => 'жинаушы';
+
+  @override
+  String get invite => 'Ойыншыларды шақыру';
+
+  @override
+  String get inviteLead =>
+      'Сілтеме осы ойынды ашады: құрамы, уақыты және бос орындары.';
+
+  @override
+  String get inviteTelegram => 'Telegram-ға жіберу';
+
+  @override
+  String get inviteCopy => 'Сілтемені көшіру';
+
+  @override
+  String get inviteCopied => 'Сілтеме көшірілді';
+
+  @override
+  String inviteText(String date, String time, String venue, String amount) {
+    return '$date, $time. Футбол, $venue. Бір ойыншыдан $amount.';
+  }
 
   @override
   String placeYours(int number) {

@@ -67,11 +67,15 @@ class GamesStore extends ChangeNotifier {
     return null;
   }
 
+  Future<void> load(String id) => _call(() async {
+    _keep(await _api.get('/games/$id'));
+    notifyListeners();
+  });
+
   Future<void> reload(String id) async {
     try {
-      _keep(await _api.get('/games/$id'));
-      notifyListeners();
-    } on ApiError {
+      await load(id);
+    } on BookingRejected {
       return;
     }
   }
@@ -192,6 +196,7 @@ const _rejections = {
   'too_late': Rejection.tooLate,
   'waitlist_first': Rejection.waitlistFirst,
   'places_open': Rejection.placesOpen,
+  'not_found': Rejection.notFound,
   'offline': Rejection.offline,
 };
 

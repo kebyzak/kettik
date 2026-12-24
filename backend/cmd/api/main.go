@@ -66,6 +66,13 @@ func main() {
 	}
 	booking.New(db, a, booking.NewPayments(db, bank), publicURL).Routes(mux, dev)
 	business.New(db, a).Routes(mux)
+	if certs := os.Getenv("ANDROID_CERTS"); certs != "" {
+		links, err := booking.AssetLinks(certs)
+		if err != nil {
+			log.Fatalf("ANDROID_CERTS: %v", err)
+		}
+		mux.HandleFunc("GET /.well-known/assetlinks.json", links)
+	}
 
 	srv := &http.Server{
 		Addr:              env("ADDR", "127.0.0.1:8080"),
