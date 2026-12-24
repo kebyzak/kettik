@@ -86,6 +86,13 @@ class AppLocalizationsKk extends AppLocalizations {
   String get rejectTooLate => 'Бұл уақытқа ойын жинауға үлгермейміз.';
 
   @override
+  String get rejectWaitlistFirst =>
+      'Қазір бұл орын тек күту тізіміне арналған. Сәл кейін бәріне ашылады.';
+
+  @override
+  String get rejectPlacesOpen => 'Ойында бос орын бар, күту тізімі қажет емес.';
+
+  @override
   String get offline => 'Сервермен байланыс жоқ. Интернетті тексеріңіз.';
 
   @override
@@ -268,7 +275,26 @@ class AppLocalizationsKk extends AppLocalizations {
   }
 
   @override
-  String get allHeld => 'Барлық орын ұсталып тұр';
+  String get waitlist => 'Күту тізімі';
+
+  @override
+  String get waitlistJoin => 'Күту тізіміне жазылу';
+
+  @override
+  String get waitlistIn => 'Сіз күту тізіміндесіз';
+
+  @override
+  String get waitlistQuit => 'Тізімнен шығу';
+
+  @override
+  String waitlistLead(int minutes) {
+    return 'Жиналған ойыннан біреу шықса, орын алғашқы $minutes минут тек күту тізіміне ашық болады.';
+  }
+
+  @override
+  String waitlistFirstUntil(String time) {
+    return '$time дейін — күту тізіміне';
+  }
 
   @override
   String get take => 'алу';
@@ -322,6 +348,10 @@ class AppLocalizationsKk extends AppLocalizations {
 
   @override
   String get payByCard => 'Банктің қорғалған бетінде картамен';
+
+  @override
+  String get payWaiting =>
+      'Банктің жауабын күтіп тұрмыз. Төлем бетін қайта ашуға болады.';
 
   @override
   String get releasePlace => 'Орынды босату';

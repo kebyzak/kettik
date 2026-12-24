@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -17,6 +18,7 @@ import (
 	"kettik/internal/auth"
 	"kettik/internal/booking"
 	"kettik/internal/business"
+	"kettik/internal/halyk"
 	"kettik/migrations"
 )
 
@@ -47,7 +49,22 @@ func main() {
 	})
 	a := auth.New(db, []byte(secret), codeSender())
 	a.Routes(mux)
-	booking.New(db, a).Routes(mux, os.Getenv("DEV") == "1")
+	bank, err := halyk.FromEnv()
+	if err != nil {
+		log.Fatal(err)
+	}
+	dev, publicURL := os.Getenv("DEV") == "1", strings.TrimRight(os.Getenv("PUBLIC_URL"), "/")
+	switch {
+	case bank != nil && dev:
+		log.Fatal("DEV=1 credits payments for free: don't set it together with HALYK_*")
+	case bank != nil && publicURL == "":
+		log.Fatal("PUBLIC_URL is needed with HALYK_*: the bank and the player's browser come back to it")
+	case bank != nil:
+		log.Printf("payments go through Halyk ePay at %s", bank.Hosts.OAuth)
+	case !dev:
+		log.Print("no HALYK_* and no DEV=1: nobody can pay for a place")
+	}
+	booking.New(db, a, booking.NewPayments(db, bank), publicURL).Routes(mux, dev)
 	business.New(db, a).Routes(mux)
 
 	srv := &http.Server{

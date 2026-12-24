@@ -39,6 +39,20 @@ class _GameScreenState extends State<GameScreen> {
     }
   }
 
+  Future<void> _joinWaitlist() async {
+    final me = await signIn(context);
+    if (me == null || !mounted) return;
+    await _try(AppScope.of(context).store.joinWaitlist(widget.gameId));
+  }
+
+  Future<void> _try(Future<void> request) async {
+    try {
+      await request;
+    } on BookingRejected catch (e) {
+      if (mounted) tell(context, e.reason);
+    }
+  }
+
   void _explain(Rejection reason) => showModalBottomSheet<void>(
     context: context,
     backgroundColor: K.sheet,
@@ -240,7 +254,7 @@ class _GameScreenState extends State<GameScreen> {
             ),
             bottomNavigationBar: SafeArea(
               minimum: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-              child: _action(context, g, me),
+              child: _action(context, g, me, now),
             ),
           );
         },
@@ -248,7 +262,7 @@ class _GameScreenState extends State<GameScreen> {
     );
   }
 
-  Widget _action(BuildContext context, Game g, Player? me) {
+  Widget _action(BuildContext context, Game g, Player? me, DateTime now) {
     final mine = g.numberOf(me);
     if (mine != null && g.placeAt(mine) is HeldPlace) {
       return PillButton(
@@ -283,7 +297,7 @@ class _GameScreenState extends State<GameScreen> {
         ],
       );
     }
-    final free = g.places.indexWhere((p) => kindOf(p, me) == SpotKind.free) + 1;
+    final free = kindsOf(g, me).indexOf(SpotKind.free) + 1;
     final taking =
         g.status == GameStatus.funding || g.status == GameStatus.confirmed;
     if (taking && free > 0) {
@@ -292,11 +306,49 @@ class _GameScreenState extends State<GameScreen> {
         onPressed: () => _take(free),
       );
     }
-    return PillButton(
-      g.status == GameStatus.funding
-          ? context.l10n.allHeld
-          : statusWords(context.l10n, g).$1,
-      onPressed: null,
+    if (taking && now.isBefore(g.replaceDeadline)) {
+      return _waitlist(context, g, me);
+    }
+    return PillButton(statusWords(context.l10n, g).$1, onPressed: null);
+  }
+
+  Widget _waitlist(BuildContext context, Game g, Player? me) {
+    if (g.isWaiting(me)) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          PillButton(
+            context.l10n.waitlistIn,
+            onPressed: null,
+            style: PillStyle.outline,
+          ),
+          PillButton(
+            context.l10n.waitlistQuit,
+            style: PillStyle.quiet,
+            height: 44,
+            onPressed: () =>
+                _try(AppScope.of(context).store.quitWaitlist(g.id)),
+          ),
+        ],
+      );
+    }
+    if (g.waitlistUntil case final until?) {
+      return PillButton(
+        context.l10n.waitlistFirstUntil(hm(until)),
+        onPressed: null,
+      );
+    }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        PillButton(context.l10n.waitlistJoin, onPressed: _joinWaitlist),
+        const SizedBox(height: 4),
+        Text(
+          context.l10n.waitlistLead(waitlistWindow.inMinutes),
+          textAlign: TextAlign.center,
+          style: body(13, color: K.ink2),
+        ),
+      ],
     );
   }
 }
@@ -338,7 +390,7 @@ class _Lineup extends StatelessWidget {
 
   Widget _row(BuildContext context, int n) {
     final place = game.placeAt(n);
-    final kind = kindOf(place, me);
+    final kind = kindOf(place, me, waiting: game.isWaiting(me));
     final (name, meta, metaColor) = switch (place) {
       FreePlace() => (context.l10n.take, '', K.ink2),
       HeldPlace(:final player, :final until) => (
@@ -350,6 +402,11 @@ class _Lineup extends StatelessWidget {
         context.l10n.you,
         context.l10n.seekingReplacement,
         K.signal,
+      ),
+      PaidPlace(:final player, leaving: true) when kind != SpotKind.free => (
+        player.name,
+        context.l10n.seekingReplacement,
+        K.ink2,
       ),
       PaidPlace(:final player, leaving: true) => (
         context.l10n.take,

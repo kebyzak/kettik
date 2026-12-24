@@ -45,7 +45,7 @@ func loadRooms(ctx context.Context, q querier, where string, args ...any) ([]*ro
 	}
 	rows, err = q.Query(ctx, `
 		select room_id::text, number, share, player_id::text, hold_id::text, until, payment_id::text,
-		       leaving, repl_player_id::text, repl_hold_id::text, repl_until
+		       leaving, repl_player_id::text, repl_hold_id::text, repl_until, open_at
 		from places where room_id = any($1::uuid[]) order by room_id, number`, ids)
 	if err != nil {
 		return nil, err
@@ -55,10 +55,27 @@ func loadRooms(ctx context.Context, q querier, where string, args ...any) ([]*ro
 		var id string
 		var p place
 		if err := rows.Scan(&id, &p.Number, &p.Share, &p.Player, &p.HoldID, &p.Until, &p.Payment,
-			&p.Leaving, &p.ReplPlayer, &p.ReplHold, &p.ReplUntil); err != nil {
+			&p.Leaving, &p.ReplPlayer, &p.ReplHold, &p.ReplUntil, &p.OpenAt); err != nil {
 			return nil, err
 		}
 		byID[id].Places = append(byID[id].Places, p)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows, err = q.Query(ctx, `
+		select room_id::text, player_id::text from waitlist
+		where room_id = any($1::uuid[]) order by created_at`, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, player string
+		if err := rows.Scan(&id, &player); err != nil {
+			return nil, err
+		}
+		byID[id].Waiting = append(byID[id].Waiting, player)
 	}
 	return rooms, rows.Err()
 }
@@ -88,12 +105,22 @@ func saveRoom(ctx context.Context, tx pgx.Tx, r *room) error {
 	for _, p := range r.Places {
 		_, err := tx.Exec(ctx, `
 			update places set player_id = $3, hold_id = $4, until = $5, payment_id = $6, leaving = $7,
-			       repl_player_id = $8, repl_hold_id = $9, repl_until = $10
+			       repl_player_id = $8, repl_hold_id = $9, repl_until = $10, open_at = $11
 			where room_id = $1 and number = $2`,
-			r.ID, p.Number, p.Player, p.HoldID, p.Until, p.Payment, p.Leaving, p.ReplPlayer, p.ReplHold, p.ReplUntil)
+			r.ID, p.Number, p.Player, p.HoldID, p.Until, p.Payment, p.Leaving, p.ReplPlayer, p.ReplHold, p.ReplUntil, p.OpenAt)
 		if err != nil {
 			return err
 		}
+	}
+	// coalesce: a nil list is null, and nothing would be deleted.
+	_, err := tx.Exec(ctx, `delete from waitlist where room_id = $1 and player_id <> all(coalesce($2::uuid[], '{}'))`, r.ID, r.Waiting)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `
+		insert into waitlist (room_id, player_id) select $1, unnest($2::uuid[]) on conflict do nothing`, r.ID, r.Waiting)
+	if err != nil {
+		return err
 	}
 	for _, f := range r.refunds {
 		_, err := tx.Exec(ctx, `insert into refunds (payment_id, reason) values ($1, $2) on conflict do nothing`, f.Payment, f.Reason)

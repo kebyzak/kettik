@@ -86,6 +86,14 @@ class AppLocalizationsRu extends AppLocalizations {
   String get rejectTooLate => 'На это время уже не успеть собрать игру.';
 
   @override
+  String get rejectWaitlistFirst =>
+      'Сейчас это место только для листа ожидания. Чуть позже оно откроется всем.';
+
+  @override
+  String get rejectPlacesOpen =>
+      'В игре уже есть место, лист ожидания не нужен.';
+
+  @override
   String get offline => 'Нет связи с сервером. Проверьте интернет.';
 
   @override
@@ -281,7 +289,26 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
-  String get allHeld => 'Все места держат';
+  String get waitlist => 'Лист ожидания';
+
+  @override
+  String get waitlistJoin => 'В лист ожидания';
+
+  @override
+  String get waitlistIn => 'Вы в листе ожидания';
+
+  @override
+  String get waitlistQuit => 'Выйти из листа';
+
+  @override
+  String waitlistLead(int minutes) {
+    return 'Если кто-то выйдет из собранной игры, первые $minutes минут место только для листа ожидания.';
+  }
+
+  @override
+  String waitlistFirstUntil(String time) {
+    return 'До $time — листу ожидания';
+  }
 
   @override
   String get take => 'занять';
@@ -342,6 +369,10 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get payByCard => 'Картой на защищённой странице банка';
+
+  @override
+  String get payWaiting =>
+      'Ждём ответ банка. Страницу оплаты можно открыть снова.';
 
   @override
   String get releasePlace => 'Освободить место';

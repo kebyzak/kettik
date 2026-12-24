@@ -87,6 +87,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get rejectTooLate => 'Too late to fill a game at that time.';
 
   @override
+  String get rejectWaitlistFirst =>
+      'This place is for the waiting list right now. It opens to everyone shortly.';
+
+  @override
+  String get rejectPlacesOpen =>
+      'The game has a place open, no need for the waiting list.';
+
+  @override
   String get offline => 'Can\'t reach the server. Check your connection.';
 
   @override
@@ -280,7 +288,26 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get allHeld => 'All places are on hold';
+  String get waitlist => 'Waiting list';
+
+  @override
+  String get waitlistJoin => 'Join the waiting list';
+
+  @override
+  String get waitlistIn => 'You\'re on the waiting list';
+
+  @override
+  String get waitlistQuit => 'Leave the list';
+
+  @override
+  String waitlistLead(int minutes) {
+    return 'If someone leaves a full game, the place is the waiting list\'s alone for the first $minutes minutes.';
+  }
+
+  @override
+  String waitlistFirstUntil(String time) {
+    return 'Waiting list only until $time';
+  }
 
   @override
   String get take => 'take';
@@ -342,6 +369,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get payByCard => 'By card on the bank\'s secure page';
+
+  @override
+  String get payWaiting =>
+      'Waiting for the bank. You can open the payment page again.';
 
   @override
   String get releasePlace => 'Release the place';

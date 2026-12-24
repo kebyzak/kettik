@@ -7,7 +7,8 @@ The player app: find a pickup football game in Astana, take a place, pay your sh
 - **Sign-in** with a code sent by email, then a display name on first sign-in.
 - **Feed** of games that are collecting players, or are confirmed and need a replacement.
 - **Game:** the line-up on a pitch view, the deadline, and each player's share of the rent.
-- **Booking a place:** hold a free place for 10 minutes, then pay. Payment is a fake dev button until Halyk ePay is wired in.
+- **Booking a place:** hold a free place for 10 minutes, then pay. Payment opens the bank's page in an in-app browser; a server with `DEV=1` credits it at once instead.
+- **Waiting list** of a full game: a place someone leaves is the list's alone for 10 minutes.
 - **Leaving** a paid place with a refund, or being replaced after the game is confirmed.
 - **My games** (the ticket) and **profile**.
 - **Create a game:** venue, field, day, slot, size and level. The organizer holds place 1.
