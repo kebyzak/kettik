@@ -36,6 +36,10 @@ class ProfileScreen extends StatelessWidget {
           final soon = mine
               .where((g) => !past(g) && g.placeAt(g.numberOf(me)!) is PaidPlace)
               .toList();
+          final waiting = [
+            for (final g in scope.store.games(now))
+              if (g.isWaiting(me) && !past(g)) g,
+          ];
           final done = mine.where(past).toList().reversed.toList();
           return ListView(
             padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
@@ -65,9 +69,11 @@ class ProfileScreen extends StatelessWidget {
               ],
               if (soon.isNotEmpty) _Group(context.l10n.upcoming),
               for (final g in soon) _MyGame(game: g, now: now),
+              if (waiting.isNotEmpty) _Group(context.l10n.waitlist),
+              for (final g in waiting) _MyGame(game: g, now: now),
               if (done.isNotEmpty) _Group(context.l10n.past),
               for (final g in done) _MyGame(game: g, now: now),
-              if (mine.isEmpty)
+              if (mine.isEmpty && waiting.isEmpty)
                 Text(context.l10n.myGamesEmpty, style: body(15, color: K.ink2)),
               Padding(
                 padding: const EdgeInsets.only(top: 16, bottom: 8),
@@ -126,7 +132,7 @@ class _MyGame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final me = AppScope.of(context).me;
-    final number = game.numberOf(me)!;
+    final number = game.numberOf(me);
     final over =
         game.end.isBefore(now) ||
         game.status != GameStatus.funding &&
@@ -134,7 +140,9 @@ class _MyGame extends StatelessWidget {
     final (
       status,
       color,
-    ) = game.end.isBefore(now) && game.status == GameStatus.confirmed
+    ) = number == null && kindsOf(game, me).contains(SpotKind.free)
+        ? (context.l10n.placeFreed, K.signal)
+        : game.end.isBefore(now) && game.status == GameStatus.confirmed
         ? (context.l10n.played(game.paidCount), K.ink2)
         : game.status == GameStatus.funding
         ? (
@@ -155,7 +163,7 @@ class _MyGame extends StatelessWidget {
           borderRadius: BorderRadius.circular(20),
           onTap: () => open(
             context,
-            game.status == GameStatus.confirmed && !over
+            game.status == GameStatus.confirmed && !over && number != null
                 ? TicketScreen(gameId: game.id)
                 : GameScreen(gameId: game.id),
           ),
@@ -173,7 +181,11 @@ class _MyGame extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                       ),
                       Text(
-                        '${shortDay(context.l10n, game.start)} · ${hm(game.start)} · ${context.l10n.placeNumber(number)}',
+                        [
+                          shortDay(context.l10n, game.start),
+                          hm(game.start),
+                          if (number != null) context.l10n.placeNumber(number),
+                        ].join(' · '),
                         style: body(13, color: K.ink2),
                       ),
                       Text(status, style: body(13, weight: 600, color: color)),

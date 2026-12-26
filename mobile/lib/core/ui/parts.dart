@@ -10,20 +10,21 @@ import 'package:kettik/core/ui/words.dart';
 
 enum SpotKind { paid, held, free, mine }
 
-SpotKind kindOf(Place place, Player? me) => switch (place) {
-  FreePlace() => SpotKind.free,
-  HeldPlace(:final player) =>
-    player.id == me?.id ? SpotKind.mine : SpotKind.held,
-  PaidPlace(:final player, :final leaving) =>
-    player.id == me?.id
-        ? SpotKind.mine
-        : leaving
-        ? SpotKind.free
-        : SpotKind.paid,
-};
+SpotKind kindOf(Place place, Player? me, {bool waiting = false}) =>
+    switch (place) {
+      FreePlace() => SpotKind.free,
+      HeldPlace(:final player) =>
+        player.id == me?.id ? SpotKind.mine : SpotKind.held,
+      PaidPlace(:final player, :final leaving, :final openAt) =>
+        player.id == me?.id
+            ? SpotKind.mine
+            : leaving && (openAt == null || waiting)
+            ? SpotKind.free
+            : SpotKind.paid,
+    };
 
 List<SpotKind> kindsOf(Game g, Player? me) => [
-  for (final p in g.places) kindOf(p, me),
+  for (final p in g.places) kindOf(p, me, waiting: g.isWaiting(me)),
 ];
 
 class EverySecond extends StatefulWidget {

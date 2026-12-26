@@ -4,6 +4,7 @@ const placeHold = Duration(minutes: 10);
 const fundingWindow = Duration(hours: 24);
 const fundingCloseBeforeStart = Duration(hours: 2);
 const replaceCloseBeforeStart = Duration(hours: 2);
+const waitlistWindow = Duration(minutes: 10);
 
 DateTime fundingDeadline({
   required DateTime createdAt,
@@ -45,10 +46,11 @@ final class HeldPlace extends Place {
 }
 
 final class PaidPlace extends Place {
-  const PaidPlace(this.player, {this.leaving = false});
+  const PaidPlace(this.player, {this.leaving = false, this.openAt});
 
   final Player player;
   final bool leaving;
+  final DateTime? openAt;
 }
 
 enum Level { casual, middle, strong }
@@ -64,6 +66,8 @@ enum Rejection {
   cannotLeave,
   slotTaken,
   tooLate,
+  waitlistFirst,
+  placesOpen,
   offline,
   failed,
 }
@@ -90,6 +94,7 @@ class Game {
     required this.createdAt,
     required this.places,
     this.status = GameStatus.funding,
+    this.waiting = const {},
   });
 
   final String id;
@@ -103,6 +108,7 @@ class Game {
   final DateTime createdAt;
   final List<Place> places;
   final GameStatus status;
+  final Set<String> waiting;
 
   DateTime get deadline => fundingDeadline(createdAt: createdAt, start: start);
 
@@ -111,6 +117,16 @@ class Game {
   bool get seeksReplacement =>
       status == GameStatus.confirmed &&
       places.any((p) => p is PaidPlace && p.leaving);
+
+  bool isWaiting(Player? player) =>
+      player != null && waiting.contains(player.id);
+
+  DateTime? get waitlistUntil {
+    for (final p in places) {
+      if (p case PaidPlace(leaving: true, :final openAt?)) return openAt;
+    }
+    return null;
+  }
 
   int get size => places.length;
 
@@ -145,6 +161,9 @@ class Game {
           PaidPlace(:final player, leaving: true) when !replacing => PaidPlace(
             player,
           ),
+          PaidPlace(:final player, leaving: true, :final openAt?)
+              when !now.isBefore(openAt) =>
+            PaidPlace(player, leaving: true),
           _ => p,
         },
     ];
@@ -242,5 +261,6 @@ class Game {
     createdAt: createdAt,
     places: places ?? this.places,
     status: status ?? this.status,
+    waiting: waiting,
   );
 }

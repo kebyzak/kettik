@@ -31,6 +31,7 @@ All three talk to one API. The cabinet is served from the same origin as the API
 cd backend && docker compose up -d
 
 # API on :8080; migrations run on start; the sign-in code is printed to the log
+# DEV=1 credits payments for free; backend/README.md has the bank emulator instead
 DEV=1 AUTH_SECRET=dev-secret-at-least-32-characters-long go run ./cmd/api
 go run ./cmd/worker                       # second terminal
 

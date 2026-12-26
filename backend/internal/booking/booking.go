@@ -1,7 +1,6 @@
 package booking
 
 import (
-	"context"
 	"errors"
 	"net/http"
 	"strconv"
@@ -24,13 +23,18 @@ const (
 var durations = map[time.Duration]bool{60 * time.Minute: true, 90 * time.Minute: true, 120 * time.Minute: true}
 
 type Service struct {
-	db   *pgxpool.Pool
-	auth *auth.Service
+	db        *pgxpool.Pool
+	auth      *auth.Service
+	pays      *Payments
+	publicURL string // this API as the player's browser and the provider reach it
 }
 
-func New(db *pgxpool.Pool, a *auth.Service) *Service { return &Service{db: db, auth: a} }
+func New(db *pgxpool.Pool, a *auth.Service, pays *Payments, publicURL string) *Service {
+	return &Service{db: db, auth: a, pays: pays, publicURL: publicURL}
+}
 
-// Routes adds the player API. dev also adds a fake provider that marks payments paid.
+// Routes adds the player API. dev also adds a fake provider that marks payments
+// paid, for work without Halyk ePay.
 func (s *Service) Routes(mux *http.ServeMux, dev bool) {
 	mux.HandleFunc("GET /venues", s.venues)
 	mux.HandleFunc("GET /fields/{id}/slots", s.slots)
@@ -42,8 +46,18 @@ func (s *Service) Routes(mux *http.ServeMux, dev bool) {
 	mux.HandleFunc("DELETE /games/{id}/places/{n}/hold", s.auth.Require(s.act((*room).release)))
 	mux.HandleFunc("POST /games/{id}/places/{n}/leave", s.auth.Require(s.act((*room).leave)))
 	mux.HandleFunc("POST /games/{id}/places/{n}/stay", s.auth.Require(s.act((*room).stay)))
-	mux.HandleFunc("POST /games/{id}/places/{n}/pay", s.auth.Require(s.pay))
-	if dev {
+	mux.HandleFunc("POST /games/{id}/waitlist", s.auth.Require(s.onRoom((*room).wait)))
+	mux.HandleFunc("DELETE /games/{id}/waitlist", s.auth.Require(s.onRoom(func(rm *room, me string, t time.Time) error {
+		rm.settle(t)
+		rm.quit(me)
+		return nil
+	})))
+	switch {
+	case s.pays.halyk != nil:
+		s.payRoutes(mux)
+		mux.HandleFunc("POST /games/{id}/places/{n}/pay", s.auth.Require(s.pay))
+	case dev:
+		mux.HandleFunc("POST /games/{id}/places/{n}/pay", s.auth.Require(s.pay))
 		mux.HandleFunc("POST /dev/payments/{id}/succeed", s.devSucceed)
 	}
 }
@@ -256,6 +270,7 @@ func (s *Service) feed(w http.ResponseWriter, r *http.Request) {
 func (s *Service) myGames(w http.ResponseWriter, r *http.Request) {
 	rooms, err := loadRooms(r.Context(), s.db, `
 		where exists (select 1 from places p where p.room_id = r.id and $1 in (p.player_id, p.repl_player_id))
+		   or exists (select 1 from waitlist w where w.room_id = r.id and w.player_id = $1)
 		order by lower(b.during) desc limit 100`, auth.Me(r.Context()).ID)
 	if err != nil {
 		web.Internal(w, err)
@@ -275,18 +290,25 @@ func (s *Service) game(w http.ResponseWriter, r *http.Request) {
 // act runs one place rule for the signed-in player and answers the game.
 func (s *Service) act(rule func(*room, int, string, time.Time) error) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		me, ok := named(w, r)
-		if !ok {
-			return
-		}
 		n, err := strconv.Atoi(r.PathValue("n"))
 		if err != nil {
 			s.reject(w, notFound)
 			return
 		}
+		s.onRoom(func(rm *room, me string, t time.Time) error { return rule(rm, n, me, t) })(w, r)
+	}
+}
+
+// onRoom is act for a rule about the whole game.
+func (s *Service) onRoom(rule func(*room, string, time.Time) error) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		me, ok := named(w, r)
+		if !ok {
+			return
+		}
 		id := r.PathValue("id")
-		err = change(r.Context(), s.db, id, func(_ pgx.Tx, rm *room, t time.Time) error {
-			return rule(rm, n, me, t)
+		err := change(r.Context(), s.db, id, func(_ pgx.Tx, rm *room, t time.Time) error {
+			return rule(rm, me, t)
 		})
 		if err != nil {
 			s.fail(w, err)
@@ -313,6 +335,11 @@ func (s *Service) pay(w http.ResponseWriter, r *http.Request) {
 		ID     string `json:"id"`
 		Amount int64  `json:"amount"` // tiyn
 		Status string `json:"status"`
+		URL    string `json:"url,omitempty"` // the page to pay on; none with the fake provider
+	}
+	provider := "fake" // only with DEV=1: otherwise there is no pay route
+	if s.pays.halyk != nil {
+		provider = "halyk"
 	}
 	err = change(r.Context(), s.db, id, func(tx pgx.Tx, rm *room, t time.Time) error {
 		holdID, share, err := rm.holdOf(n, me, t)
@@ -323,12 +350,13 @@ func (s *Service) pay(w http.ResponseWriter, r *http.Request) {
 		// The booking row lock serializes attempts for the same hold.
 		err = tx.QueryRow(ctx, `
 			select id::text, amount, status from payments
-			where hold_id = $1 and status <> 'failed'`, holdID).Scan(&payment.ID, &payment.Amount, &payment.Status)
+			where hold_id = $1 and provider = $2 and status <> 'failed'`, holdID, provider).Scan(&payment.ID, &payment.Amount, &payment.Status)
 		if errors.Is(err, pgx.ErrNoRows) {
 			err = tx.QueryRow(ctx, `
-				insert into payments (room_id, number, hold_id, player_id, amount)
-				values ($1, $2, $3, $4, $5) returning id::text, amount, status`,
-				rm.ID, n, holdID, me, share).Scan(&payment.ID, &payment.Amount, &payment.Status)
+				insert into payments (room_id, number, hold_id, player_id, amount, provider, invoice)
+				values ($1, $2, $3, $4, $5, $6, case when $6 = 'halyk' then nextval('payment_invoices') end)
+				returning id::text, amount, status`,
+				rm.ID, n, holdID, me, share, provider).Scan(&payment.ID, &payment.Amount, &payment.Status)
 		}
 		return err
 	})
@@ -336,49 +364,20 @@ func (s *Service) pay(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	// shortcut: no provider yet, so no payment page url; Halyk ePay comes next (docs/booking-mvp.md).
-	web.WriteJSON(w, http.StatusOK, payment)
-}
-
-// Credit settles a provider-confirmed charge exactly once. The caller has
-// already checked the charge with the provider; amount is in tiyn.
-func (s *Service) Credit(ctx context.Context, paymentID string, amount int64) error {
-	var roomID string
-	if err := s.db.QueryRow(ctx, `select room_id::text from payments where id = $1`, paymentID).Scan(&roomID); err != nil {
-		return err
+	if provider == "halyk" {
+		payment.URL = s.publicURL + "/pay/" + payment.ID
 	}
-	// Marking the payment and settling the place share one transaction, so a
-	// repeated event finds it succeeded and changes nothing.
-	return change(ctx, s.db, roomID, func(tx pgx.Tx, rm *room, t time.Time) error {
-		var holdID, status string
-		var want int64
-		err := tx.QueryRow(ctx, `select hold_id::text, status, amount from payments where id = $1 for update`, paymentID).
-			Scan(&holdID, &status, &want)
-		if err != nil {
-			return err
-		}
-		if status == "succeeded" {
-			return nil
-		}
-		if amount != want {
-			return errors.New("payment amount mismatch: " + paymentID)
-		}
-		if _, err := tx.Exec(ctx, `update payments set status = 'succeeded' where id = $1`, paymentID); err != nil {
-			return err
-		}
-		rm.credit(paymentID, holdID, t)
-		return nil
-	})
+	web.WriteJSON(w, http.StatusOK, payment)
 }
 
 func (s *Service) devSucceed(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	var amount int64
-	if err := s.db.QueryRow(r.Context(), `select amount from payments where id = $1`, id).Scan(&amount); err != nil {
+	if err := s.db.QueryRow(r.Context(), `select amount from payments where id = $1 and provider = 'fake'`, id).Scan(&amount); err != nil {
 		s.reject(w, notFound)
 		return
 	}
-	if err := s.Credit(r.Context(), id, amount); err != nil {
+	if err := s.pays.Credit(r.Context(), id, "", amount); err != nil {
 		s.fail(w, err)
 		return
 	}
@@ -396,16 +395,20 @@ func named(w http.ResponseWriter, r *http.Request) (string, bool) {
 
 func (s *Service) fail(w http.ResponseWriter, err error) {
 	var rej Rejection
-	var pgErr *pgconn.PgError
 	switch {
 	case errors.As(err, &rej):
 		s.reject(w, rej)
-	case errors.As(err, &pgErr) && pgErr.Code == "22P02", errors.Is(err, pgx.ErrNoRows):
-		// a malformed uuid in the path
+	case isNotFound(err):
 		s.reject(w, notFound)
 	default:
 		web.Internal(w, err)
 	}
+}
+
+// isNotFound is true for no row and for a malformed uuid in the path.
+func isNotFound(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.Is(err, pgx.ErrNoRows) || errors.As(err, &pgErr) && pgErr.Code == "22P02"
 }
 
 func (s *Service) reject(w http.ResponseWriter, rej Rejection) {

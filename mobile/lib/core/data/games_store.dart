@@ -53,13 +53,34 @@ class GamesStore extends ChangeNotifier {
   Future<void> hold(String id, int number) =>
       _act(() => _api.post('/games/$id/places/$number/hold'));
 
-  Future<void> pay(String id, int number) => _act(() async {
-    final attempt = await _api.post(
-      '/games/$id/places/$number/pay',
+  /// The page to pay on, or null when the server runs without a bank (DEV=1)
+  /// and the place is already paid.
+  Future<Uri?> pay(String id, int number) async {
+    final attempt = await _call(
+      () => _api.post('/games/$id/places/$number/pay'),
     ) as Map<String, Object?>;
-    await _api.post('/dev/payments/${attempt['id']}/succeed');
-    return _api.get('/games/$id');
-  });
+    if (attempt['url'] case final String url) return Uri.parse(url);
+    await _act(() async {
+      await _api.post('/dev/payments/${attempt['id']}/succeed');
+      return _api.get('/games/$id');
+    });
+    return null;
+  }
+
+  Future<void> reload(String id) async {
+    try {
+      _keep(await _api.get('/games/$id'));
+      notifyListeners();
+    } on ApiError {
+      return;
+    }
+  }
+
+  Future<void> joinWaitlist(String id) =>
+      _act(() => _api.post('/games/$id/waitlist'));
+
+  Future<void> quitWaitlist(String id) =>
+      _act(() => _api.delete('/games/$id/waitlist'));
 
   Future<void> release(String id, int number) =>
       _act(() => _api.delete('/games/$id/places/$number/hold'));
@@ -169,6 +190,8 @@ const _rejections = {
   'slot_taken': Rejection.slotTaken,
   'closed': Rejection.slotTaken,
   'too_late': Rejection.tooLate,
+  'waitlist_first': Rejection.waitlistFirst,
+  'places_open': Rejection.placesOpen,
   'offline': Rejection.offline,
 };
 
@@ -198,6 +221,7 @@ Game _game(Map<String, Object?> j) {
     organizerId: j['organizerId'] as String,
     createdAt: _time(j['createdAt']),
     status: GameStatus.values.byName(j['status'] as String),
+    waiting: {...(j['waiting'] as List<Object?>? ?? const []).cast<String>()},
     places: [
       for (final p
           in (j['places'] as List<Object?>).cast<Map<String, Object?>>())
@@ -210,6 +234,7 @@ Game _game(Map<String, Object?> j) {
           'paid' => PaidPlace(
             _player(p['player'])!,
             leaving: p['leaving'] as bool,
+            openAt: p['openAt'] == null ? null : _time(p['openAt']),
           ),
           _ => const FreePlace(),
         },

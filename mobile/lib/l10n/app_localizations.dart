@@ -244,6 +244,18 @@ abstract class AppLocalizations {
   /// **'На это время уже не успеть собрать игру.'**
   String get rejectTooLate;
 
+  /// No description provided for @rejectWaitlistFirst.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сейчас это место только для листа ожидания. Чуть позже оно откроется всем.'**
+  String get rejectWaitlistFirst;
+
+  /// No description provided for @rejectPlacesOpen.
+  ///
+  /// In ru, this message translates to:
+  /// **'В игре уже есть место, лист ожидания не нужен.'**
+  String get rejectPlacesOpen;
+
   /// No description provided for @offline.
   ///
   /// In ru, this message translates to:
@@ -544,11 +556,41 @@ abstract class AppLocalizations {
   /// **'Занять №{number} · {amount}'**
   String takePlace(int number, String amount);
 
-  /// No description provided for @allHeld.
+  /// No description provided for @waitlist.
   ///
   /// In ru, this message translates to:
-  /// **'Все места держат'**
-  String get allHeld;
+  /// **'Лист ожидания'**
+  String get waitlist;
+
+  /// No description provided for @waitlistJoin.
+  ///
+  /// In ru, this message translates to:
+  /// **'В лист ожидания'**
+  String get waitlistJoin;
+
+  /// No description provided for @waitlistIn.
+  ///
+  /// In ru, this message translates to:
+  /// **'Вы в листе ожидания'**
+  String get waitlistIn;
+
+  /// No description provided for @waitlistQuit.
+  ///
+  /// In ru, this message translates to:
+  /// **'Выйти из листа'**
+  String get waitlistQuit;
+
+  /// No description provided for @waitlistLead.
+  ///
+  /// In ru, this message translates to:
+  /// **'Если кто-то выйдет из собранной игры, первые {minutes} минут место только для листа ожидания.'**
+  String waitlistLead(int minutes);
+
+  /// No description provided for @waitlistFirstUntil.
+  ///
+  /// In ru, this message translates to:
+  /// **'До {time} — листу ожидания'**
+  String waitlistFirstUntil(String time);
 
   /// No description provided for @take.
   ///
@@ -639,6 +681,12 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Картой на защищённой странице банка'**
   String get payByCard;
+
+  /// No description provided for @payWaiting.
+  ///
+  /// In ru, this message translates to:
+  /// **'Ждём ответ банка. Страницу оплаты можно открыть снова.'**
+  String get payWaiting;
 
   /// No description provided for @releasePlace.
   ///

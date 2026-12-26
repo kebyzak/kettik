@@ -3,6 +3,7 @@
 package booking
 
 import (
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -13,6 +14,8 @@ const (
 	fundingWindow           = 24 * time.Hour
 	fundingCloseBeforeStart = 2 * time.Hour
 	replaceCloseBeforeStart = 2 * time.Hour
+	// a place left after confirmation is the waiting list's alone for this long
+	waitlistWindow = 10 * time.Minute
 )
 
 // Rejection is a booking rule saying no; the API answers it with 409.
@@ -30,6 +33,8 @@ const (
 	tooLate       Rejection = "too_late"
 	slotTaken     Rejection = "slot_taken"
 	closed        Rejection = "closed"
+	waitlistFirst Rejection = "waitlist_first"
+	placesOpen    Rejection = "places_open"
 	notFound      Rejection = "not_found"
 )
 
@@ -52,6 +57,8 @@ type place struct {
 	ReplPlayer *string
 	ReplHold   *string
 	ReplUntil  *time.Time
+	// a leaving place is the waiting list's alone until then
+	OpenAt *time.Time
 }
 
 func (p *place) free() {
@@ -71,6 +78,7 @@ type room struct {
 	Rent                                    int64
 	Teams                                   int
 	Places                                  []place
+	Waiting                                 []string // players on the waiting list
 
 	// queued in this transaction
 	refunds []refund
@@ -129,6 +137,10 @@ func (r *room) settle(t time.Time) {
 			p.Leaving = false
 			r.dirty = true
 		}
+		if p.OpenAt != nil && (!p.Leaving || !t.Before(*p.OpenAt)) {
+			p.OpenAt = nil
+			r.dirty = true
+		}
 	}
 	if r.Status == held && !t.Before(r.Deadline) {
 		r.end(expired, "expired")
@@ -148,8 +160,9 @@ func (r *room) end(status, reason string) {
 			p.free()
 		}
 		p.clearRepl()
-		p.Leaving = false
+		p.Leaving, p.OpenAt = false, nil
 	}
+	r.Waiting = nil
 }
 
 func (r *room) hold(number int, player string, t time.Time) error {
@@ -175,6 +188,9 @@ func (r *room) hold(number int, player string, t time.Time) error {
 		if !p.Leaving || p.ReplPlayer != nil {
 			return placeTaken
 		}
+		if p.OpenAt != nil && !r.waits(player) {
+			return waitlistFirst
+		}
 		until := earlier(t.Add(placeHold), r.replaceDeadline())
 		p.ReplPlayer, p.ReplHold, p.ReplUntil = &player, &id, &until
 	}
@@ -198,6 +214,16 @@ func (r *room) holdOf(number int, player string, t time.Time) (string, int64, er
 	return "", 0, notHeld
 }
 
+// holds says the reservation is live and still unpaid.
+func (r *room) holds(holdID string) bool {
+	for _, p := range r.Places {
+		if (p.Payment == nil && is(p.HoldID, holdID)) || is(p.ReplHold, holdID) {
+			return true
+		}
+	}
+	return false
+}
+
 // credit settles a successful charge. A charge that no longer has its
 // reservation is refunded and doesn't bring the place back.
 func (r *room) credit(payment, holdID string, t time.Time) {
@@ -209,6 +235,7 @@ func (r *room) credit(payment, holdID string, t time.Time) {
 			switch {
 			case p.Payment == nil && is(p.HoldID, holdID):
 				p.Payment, p.HoldID, p.Until = &payment, nil, nil
+				r.quit(*p.Player)
 				if r.Status == held && r.paidCount() == len(r.Places) {
 					r.Status = confirmed
 				}
@@ -216,7 +243,8 @@ func (r *room) credit(payment, holdID string, t time.Time) {
 			case is(p.ReplHold, holdID):
 				r.refunds = append(r.refunds, refund{*p.Payment, "replaced"})
 				p.Player, p.Payment, p.Leaving = p.ReplPlayer, &payment, false
-				p.HoldID, p.Until = nil, nil
+				p.HoldID, p.Until, p.OpenAt = nil, nil, nil
+				r.quit(*p.Player)
 				p.clearRepl()
 				return
 			}
@@ -268,6 +296,10 @@ func (r *room) leave(number int, player string, t time.Time) error {
 		p.free()
 	case r.Status == confirmed && !p.Leaving && t.Before(r.replaceDeadline()):
 		p.Leaving = true
+		if len(r.Waiting) > 0 {
+			openAt := t.Add(waitlistWindow)
+			p.OpenAt = &openAt
+		}
 	default:
 		return cannotLeave
 	}
@@ -288,9 +320,41 @@ func (r *room) stay(number int, player string, t time.Time) error {
 	if p.ReplPlayer != nil {
 		return placeTaken
 	}
-	p.Leaving = false
+	p.Leaving, p.OpenAt = false, nil
 	r.dirty = true
 	return nil
+}
+
+func (r *room) waits(player string) bool { return slices.Contains(r.Waiting, player) }
+
+// wait puts the player on the waiting list of a game with no place to take.
+// While a place is on offer the list is closed: joining would jump the queue.
+func (r *room) wait(player string, t time.Time) error {
+	r.settle(t)
+	if r.Status != held && (r.Status != confirmed || !t.Before(r.replaceDeadline())) {
+		return fundingClosed
+	}
+	if r.numberOf(player) != 0 {
+		return alreadyInGame
+	}
+	for _, p := range r.Places {
+		if p.Player == nil || (p.Leaving && p.ReplPlayer == nil) {
+			return placesOpen
+		}
+	}
+	if !r.waits(player) {
+		r.Waiting = append(r.Waiting, player)
+		r.dirty = true
+	}
+	return nil
+}
+
+// quit takes the player off the waiting list.
+func (r *room) quit(player string) {
+	if i := slices.Index(r.Waiting, player); i >= 0 {
+		r.Waiting = slices.Delete(r.Waiting, i, i+1)
+		r.dirty = true
+	}
 }
 
 func (r *room) paidCount() int {

@@ -21,6 +21,7 @@ type placeJSON struct {
 	Player    *playerJSON `json:"player"`
 	Until     *time.Time  `json:"until,omitempty"`
 	Leaving   bool        `json:"leaving"`
+	OpenAt    *time.Time  `json:"openAt,omitempty"` // leaving: the waiting list's alone until then
 	Replacing *playerJSON `json:"replacing,omitempty"`
 	Share     int64       `json:"share"` // tenge
 }
@@ -39,6 +40,7 @@ type gameJSON struct {
 	Deadline    time.Time   `json:"deadline"`
 	Status      string      `json:"status"` // funding, confirmed, expired, cancelled
 	Places      []placeJSON `json:"places"`
+	Waiting     []string    `json:"waiting"` // player ids on the waiting list
 }
 
 type venueJSON struct {
@@ -113,7 +115,7 @@ func (s *Service) toJSON(ctx context.Context, rooms []*room) ([]gameJSON, error)
 			ID: r.ID, Venue: venueJSON{r.VenueName, r.VenueAddress}, FieldID: r.FieldID,
 			Start: r.Start, End: r.End, Rent: r.Rent / 100, Teams: r.Teams, Level: r.Level,
 			OrganizerID: r.Organizer, CreatedAt: r.CreatedAt, Deadline: r.Deadline,
-			Status: r.Status, Places: []placeJSON{},
+			Status: r.Status, Places: []placeJSON{}, Waiting: append([]string{}, r.Waiting...),
 		}
 		if r.Status == held {
 			g.Status = "funding"
@@ -124,7 +126,7 @@ func (s *Service) toJSON(ctx context.Context, rooms []*room) ([]gameJSON, error)
 			case p.ReplPlayer != nil:
 				pj.State, pj.Player, pj.Until, pj.Replacing = "held", player(p.ReplPlayer), p.ReplUntil, player(p.Player)
 			case p.Payment != nil:
-				pj.State, pj.Player, pj.Leaving = "paid", player(p.Player), p.Leaving
+				pj.State, pj.Player, pj.Leaving, pj.OpenAt = "paid", player(p.Player), p.Leaving, p.OpenAt
 			case p.Player != nil:
 				pj.State, pj.Player, pj.Until = "held", player(p.Player), p.Until
 			}

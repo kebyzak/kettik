@@ -1,4 +1,8 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'package:kettik/core/domain/game.dart';
 import 'package:kettik/core/domain/money.dart';
@@ -11,21 +15,83 @@ import 'package:kettik/core/ui/words.dart';
 import 'package:kettik/features/booking/confirmed_screen.dart';
 import 'package:kettik/features/game/game_screen.dart';
 
-class HoldScreen extends StatelessWidget {
-  const HoldScreen({super.key, required this.gameId, required this.number});
+class HoldScreen extends StatefulWidget {
+  const HoldScreen({
+    super.key,
+    required this.gameId,
+    required this.number,
+    this.openPage = _openInApp,
+  });
 
   final String gameId;
   final int number;
+  final Future<bool> Function(Uri page) openPage;
+
+  static Future<bool> _openInApp(Uri page) =>
+      launchUrl(page, mode: LaunchMode.inAppBrowserView);
+
+  @override
+  State<HoldScreen> createState() => _HoldScreenState();
+}
+
+class _HoldScreenState extends State<HoldScreen> {
+  static const _askEvery = Duration(seconds: 3);
+
+  Timer? _asking;
+  var _opening = false;
+
+  String get gameId => widget.gameId;
+  int get number => widget.number;
+
+  @override
+  void dispose() {
+    _asking?.cancel();
+    super.dispose();
+  }
 
   Future<void> _pay(BuildContext context) async {
     final scope = AppScope.of(context);
+    final lang = context.l10n.localeName;
+    setState(() => _opening = true);
     try {
-      await scope.store.pay(gameId, number);
+      final page = await scope.store.pay(gameId, number);
+      if (page == null) {
+        if (context.mounted) _land(context);
+        return;
+      }
+      final opened = await widget.openPage(
+        page.replace(queryParameters: {'lang': lang}),
+      );
+      if (!opened) throw const BookingRejected(Rejection.failed);
+      if (!mounted) return;
+      _asking?.cancel();
+      _asking = Timer.periodic(_askEvery, (_) => _ask());
     } on BookingRejected catch (e) {
       if (context.mounted) tell(context, e.reason);
-      return;
+    } on PlatformException {
+      if (context.mounted) tell(context, Rejection.failed);
+    } finally {
+      if (mounted) setState(() => _opening = false);
     }
-    if (!context.mounted) return;
+  }
+
+  /// The bank tells the server, not the app, so ask until the place is paid.
+  Future<void> _ask() async {
+    final scope = AppScope.of(context);
+    await scope.store.reload(gameId);
+    if (!mounted || _asking == null) return;
+    final place = scope.store.game(gameId, scope.now()).placeAt(number);
+    if (place is! PaidPlace || place.player.id != scope.me?.id) return;
+    _asking?.cancel();
+    _asking = null;
+    if (await supportsCloseForLaunchMode(LaunchMode.inAppBrowserView)) {
+      await closeInAppWebView();
+    }
+    if (mounted) _land(context);
+  }
+
+  void _land(BuildContext context) {
+    final scope = AppScope.of(context);
     final confirmed =
         scope.store.game(gameId, scope.now()).status == GameStatus.confirmed;
     landOn(
@@ -144,11 +210,14 @@ class HoldScreen extends StatelessWidget {
                           context.l10n.payAmount(
                             formatTenge(g.shareOf(number)),
                           ),
-                          onPressed: () => _pay(context),
+                          onPressed: _opening ? null : () => _pay(context),
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          context.l10n.payByCard,
+                          _asking == null
+                              ? context.l10n.payByCard
+                              : context.l10n.payWaiting,
+                          textAlign: TextAlign.center,
                           style: body(13, color: K.ink2),
                         ),
                         PillButton(
