@@ -294,16 +294,18 @@ class _GameScreenState extends State<GameScreen> {
       );
     }
     if (mine != null) {
-      final inSquad = PillButton(
+      final inSquad = Text(
         context.l10n.inSquad(mine),
-        onPressed: null,
-        style: PillStyle.outline,
+        textAlign: TextAlign.center,
+        style: body(13, color: K.ink2),
       );
       if (g.status != GameStatus.funding) return inSquad;
       final organizer = me!.id == g.organizerId;
       return Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          inSquad,
+          const SizedBox(height: 8),
           if (organizer) ...[
             PillButton(
               context.l10n.invite,
@@ -311,10 +313,9 @@ class _GameScreenState extends State<GameScreen> {
             ),
             const SizedBox(height: 8),
           ],
-          inSquad,
           PillButton(
             organizer ? context.l10n.cancelGame : context.l10n.leaveWithRefund,
-            style: PillStyle.quiet,
+            style: PillStyle.outline,
             height: 44,
             onPressed: () => _confirmLeave(g, mine, organizer),
           ),
@@ -438,11 +439,14 @@ class _Lineup extends StatelessWidget {
       ),
       PaidPlace(:final player) => (
         player.id == me?.id ? context.l10n.you : player.name,
-        player.id == game.organizerId ? context.l10n.organizer : '',
+        '',
         K.ink2,
       ),
     };
     final free = kind == SpotKind.free;
+    final isOrganizer = place is PaidPlace &&
+        !place.leaving &&
+        place.player.id == game.organizerId;
     return Material(
       color: selected == n ? K.chalk : Colors.transparent,
       borderRadius: BorderRadius.circular(20),
@@ -456,14 +460,30 @@ class _Lineup extends StatelessWidget {
               PlaceChip(n, kind),
               const SizedBox(width: 8),
               Expanded(
-                child: Text(
-                  name,
-                  overflow: TextOverflow.ellipsis,
-                  style: body(
-                    15,
-                    weight: free ? 600 : 400,
-                    color: free ? K.pitchText : K.ink,
-                  ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: body(
+                          15,
+                          weight: free ? 600 : 400,
+                          color: free ? K.pitchText : K.ink,
+                        ),
+                      ),
+                    ),
+                    if (isOrganizer) ...[
+                      const SizedBox(width: 4),
+                      Text(
+                        '(${context.l10n.organizer})',
+                        style: body(11, color: K.ink2),
+                      ),
+                    ],
+                  ],
                 ),
               ),
               if (meta.isNotEmpty)
