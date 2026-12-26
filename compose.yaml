@@ -1,0 +1,60 @@
+# The server: database, API, worker and the web entry on 127.0.0.1:8080, which
+# the host's Caddy serves over HTTPS. Settings are in .env, see .env.example.
+# For local development use backend/compose.yaml.
+name: kettik
+
+services:
+  db:
+    # Debian-based like postgis/postgis:17, so moving to that image keeps the data.
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: kettik
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
+      POSTGRES_DB: kettik
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      # Over TCP: during the first start Postgres listens on the socket only.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "kettik"]
+      interval: 5s
+      retries: 12
+
+  api:
+    build: backend
+    command: api
+    restart: unless-stopped
+    env_file: .env
+    environment: &backend
+      ADDR: :8080
+      DATABASE_URL: postgres://kettik:${POSTGRES_PASSWORD}@db:5432/kettik
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
+      interval: 5s
+      retries: 12
+
+  worker:
+    build: backend
+    command: worker
+    restart: unless-stopped
+    env_file: .env
+    environment: *backend
+    depends_on:
+      # The API runs the migrations.
+      api:
+        condition: service_healthy
+
+  web:
+    build: business-web
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:80"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  db:

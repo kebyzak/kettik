@@ -285,12 +285,14 @@ func parseName(raw string) (string, bool) {
 	return name, n >= 2 && n <= 40
 }
 
+// clientIP trusts X-Real-IP only from a proxy next to the API: on this machine
+// or in its Docker network.
 func clientIP(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		host = r.RemoteAddr
 	}
-	if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
+	if ip := net.ParseIP(host); ip != nil && (ip.IsLoopback() || ip.IsPrivate()) {
 		if real := r.Header.Get("X-Real-IP"); real != "" {
 			return real
 		}

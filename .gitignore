@@ -3,3 +3,4 @@ kettik-balance-green/*.zip
 /docs/kettik_product_report.pdf
 backend/kettik-api
 backend/kettik-worker
+/.env
