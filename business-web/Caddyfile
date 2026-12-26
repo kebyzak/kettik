@@ -1,0 +1,13 @@
+# Inside the web container: the cabinet at /business/, everything else to the API.
+# HTTPS is the host's Caddy, see "Server" in the root README.
+:80 {
+	redir /business /business/
+	handle_path /business/* {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+	handle {
+		reverse_proxy api:8080
+	}
+}

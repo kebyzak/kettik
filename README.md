@@ -44,39 +44,65 @@ cd mobile && flutter run
 
 ## Server
 
-Contabo, ssh host `contabo`. Caddy serves the API and `/business/` over HTTPS. Postgres runs in Docker; `kettik-api` and `kettik-worker` are systemd services.
+Contabo, ssh host `contabo`, in `/root/kettik`. [`compose.yaml`](compose.yaml) runs kettik in Docker as a project of its own, apart from the other projects there:
 
-| What | Where |
+| Service | What |
 |---|---|
-| API | `/opt/kettik/kettik-api`, service `kettik-api` |
-| worker | service `kettik-worker` |
-| cabinet | `/opt/kettik/business` |
-| Caddy | `/etc/caddy/Caddyfile` |
+| `db` | Postgres, data in the volume `kettik_db`, reachable only from the containers below |
+| `api` | the API; runs the migrations on start |
+| `worker` | deadlines, refunds, payment checks |
+| `web` | the entry on `127.0.0.1:8080`: the cabinet at `/business/`, everything else to the API |
 
-### Deploy the API
+HTTPS is the host's own Caddy, shared with the other sites.
 
-From `backend/`, in PowerShell:
+### First start
 
-```powershell
-$env:GOOS='linux'; $env:GOARCH='amd64'; $env:CGO_ENABLED='0'; go build -o kettik-api ./cmd/api; Remove-Item Env:GOOS, Env:GOARCH, Env:CGO_ENABLED
-scp kettik-api contabo:/opt/kettik/kettik-api.new
-ssh contabo "mv /opt/kettik/kettik-api.new /opt/kettik/kettik-api && chmod +x /opt/kettik/kettik-api && systemctl restart kettik-api && sleep 2 && systemctl is-active kettik-api"
+```sh
+git clone https://github.com/kebyzak/kettik.git && cd kettik
+install -m 600 .env.example .env
+sed -i "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(openssl rand -hex 24)/; s/^AUTH_SECRET=.*/AUTH_SECRET=$(openssl rand -hex 32)/" .env
+nano .env                                # SMTP_USER, SMTP_FROM, SMTP_PASSWORD
+docker compose up -d --build --wait
 ```
 
-It should print `active`. A binary copied from Windows loses its execute bit, so without `chmod +x` systemd fails with `203/EXEC`. Logs: `ssh contabo "journalctl -u kettik-api -n 50 --no-pager"`. Deploy the worker the same way when `cmd/worker` or the `booking` package changes.
+`.env` holds secrets and stays on the server. `docker compose config` prints them, so don't share its output.
 
-### Deploy the cabinet
+Then add the site to `/etc/caddy/Caddyfile`, once, next to the others:
 
-From `business-web/`:
-
-```powershell
-npm run build
-ssh contabo "rm -rf /opt/kettik/business.new"
-scp -r dist contabo:/opt/kettik/business.new
-ssh contabo "rm -rf /opt/kettik/business.old && mv /opt/kettik/business /opt/kettik/business.old && mv /opt/kettik/business.new /opt/kettik/business"
+```
+kettik.duckdns.org {
+	reverse_proxy 127.0.0.1:8080 {
+		header_up X-Real-IP {remote_host}
+	}
+}
 ```
 
-To roll back, swap `business` and `business.old`. If the new cabinet calls new API requests, deploy the API first.
+`X-Real-IP` is how the API tells visitors apart for the limit on sign-in codes. Apply it with `reload`, which keeps the other sites up:
+
+```sh
+caddy validate --config /etc/caddy/Caddyfile && systemctl reload caddy
+```
+
+### Update
+
+```powershell
+ssh contabo "cd /root/kettik && git pull && docker compose up -d --build --wait"
+```
+
+It rebuilds what changed and keeps the data. If a service doesn't start, the command says which one.
+
+### Day to day
+
+From `/root/kettik`:
+
+```sh
+docker compose ps
+docker compose logs --tail 50 api        # or worker, web, db
+docker compose up -d                     # after an edit of .env
+docker compose exec db psql -U kettik
+```
+
+`docker compose down` stops kettik and keeps the data. `docker compose down -v` deletes the database.
 
 ### Migrations
 
