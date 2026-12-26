@@ -256,6 +256,12 @@ abstract class AppLocalizations {
   /// **'В игре уже есть место, лист ожидания не нужен.'**
   String get rejectPlacesOpen;
 
+  /// No description provided for @rejectNotFound.
+  ///
+  /// In ru, this message translates to:
+  /// **'Такой игры нет. Попросите у организатора новую ссылку.'**
+  String get rejectNotFound;
+
   /// No description provided for @offline.
   ///
   /// In ru, this message translates to:
@@ -615,6 +621,42 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'собирает'**
   String get organizer;
+
+  /// No description provided for @invite.
+  ///
+  /// In ru, this message translates to:
+  /// **'Позвать игроков'**
+  String get invite;
+
+  /// No description provided for @inviteLead.
+  ///
+  /// In ru, this message translates to:
+  /// **'По ссылке откроется эта игра: состав, время и свободные места.'**
+  String get inviteLead;
+
+  /// No description provided for @inviteTelegram.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отправить в Telegram'**
+  String get inviteTelegram;
+
+  /// No description provided for @inviteCopy.
+  ///
+  /// In ru, this message translates to:
+  /// **'Скопировать ссылку'**
+  String get inviteCopy;
+
+  /// No description provided for @inviteCopied.
+  ///
+  /// In ru, this message translates to:
+  /// **'Ссылка скопирована'**
+  String get inviteCopied;
+
+  /// No description provided for @inviteText.
+  ///
+  /// In ru, this message translates to:
+  /// **'{date}, {time}. Футбол, {venue}. С игрока {amount}.'**
+  String inviteText(String date, String time, String venue, String amount);
 
   /// No description provided for @placeYours.
   ///

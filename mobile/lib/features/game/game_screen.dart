@@ -10,6 +10,7 @@ import 'package:kettik/core/ui/theme.dart';
 import 'package:kettik/core/ui/words.dart';
 import 'package:kettik/features/auth/sign_in.dart';
 import 'package:kettik/features/booking/hold_screen.dart';
+import 'package:kettik/features/game/invite_sheet.dart';
 import 'package:kettik/features/ticket/ticket_screen.dart';
 
 class GameScreen extends StatefulWidget {
@@ -162,6 +163,19 @@ class _GameScreenState extends State<GameScreen> {
                         status,
                         style: body(13, weight: 600, color: statusColor),
                       ),
+                      if (_taking(g) && now.isBefore(g.replaceDeadline))
+                        Transform.translate(
+                          offset: const Offset(12, 0),
+                          child: IconButton(
+                            tooltip: context.l10n.invite,
+                            icon: const Icon(
+                              Icons.share_rounded,
+                              size: 22,
+                              color: K.ink,
+                            ),
+                            onPressed: () => showInvite(context, g),
+                          ),
+                        ),
                     ],
                   ),
                   Text(g.venue.name, style: display(22)),
@@ -262,6 +276,9 @@ class _GameScreenState extends State<GameScreen> {
     );
   }
 
+  bool _taking(Game g) =>
+      g.status == GameStatus.funding || g.status == GameStatus.confirmed;
+
   Widget _action(BuildContext context, Game g, Player? me, DateTime now) {
     final mine = g.numberOf(me);
     if (mine != null && g.placeAt(mine) is HeldPlace) {
@@ -287,6 +304,13 @@ class _GameScreenState extends State<GameScreen> {
       return Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (organizer) ...[
+            PillButton(
+              context.l10n.invite,
+              onPressed: () => showInvite(context, g),
+            ),
+            const SizedBox(height: 8),
+          ],
           inSquad,
           PillButton(
             organizer ? context.l10n.cancelGame : context.l10n.leaveWithRefund,
@@ -298,8 +322,7 @@ class _GameScreenState extends State<GameScreen> {
       );
     }
     final free = kindsOf(g, me).indexOf(SpotKind.free) + 1;
-    final taking =
-        g.status == GameStatus.funding || g.status == GameStatus.confirmed;
+    final taking = _taking(g);
     if (taking && free > 0) {
       return PillButton(
         context.l10n.takePlace(free, formatTenge(g.shareOf(free))),

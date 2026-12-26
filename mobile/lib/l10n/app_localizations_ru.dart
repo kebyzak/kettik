@@ -94,6 +94,10 @@ class AppLocalizationsRu extends AppLocalizations {
       'В игре уже есть место, лист ожидания не нужен.';
 
   @override
+  String get rejectNotFound =>
+      'Такой игры нет. Попросите у организатора новую ссылку.';
+
+  @override
   String get offline => 'Нет связи с сервером. Проверьте интернет.';
 
   @override
@@ -323,6 +327,27 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get organizer => 'собирает';
+
+  @override
+  String get invite => 'Позвать игроков';
+
+  @override
+  String get inviteLead =>
+      'По ссылке откроется эта игра: состав, время и свободные места.';
+
+  @override
+  String get inviteTelegram => 'Отправить в Telegram';
+
+  @override
+  String get inviteCopy => 'Скопировать ссылку';
+
+  @override
+  String get inviteCopied => 'Ссылка скопирована';
+
+  @override
+  String inviteText(String date, String time, String venue, String amount) {
+    return '$date, $time. Футбол, $venue. С игрока $amount.';
+  }
 
   @override
   String placeYours(int number) {

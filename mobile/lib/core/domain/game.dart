@@ -68,6 +68,7 @@ enum Rejection {
   tooLate,
   waitlistFirst,
   placesOpen,
+  notFound,
   offline,
   failed,
 }

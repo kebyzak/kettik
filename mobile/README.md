@@ -9,6 +9,7 @@ The player app: find a pickup football game in Astana, take a place, pay your sh
 - **Game:** the line-up on a pitch view, the deadline, and each player's share of the rent.
 - **Booking a place:** hold a free place for 10 minutes, then pay. Payment opens the bank's page in an in-app browser; a server with `DEV=1` credits it at once instead.
 - **Waiting list** of a full game: a place someone leaves is the list's alone for 10 minutes.
+- **Inviting** with a link: send it in Telegram or copy it. The link opens the game in the app.
 - **Leaving** a paid place with a refund, or being replaced after the game is confirmed.
 - **My games** (the ticket) and **profile**.
 - **Create a game:** venue, field, day, slot, size and level. The organizer holds place 1.
@@ -24,6 +25,12 @@ flutter run --dart-define=API_URL=https://kettik.duckdns.org   # against product
 ```
 
 The API URL is a compile-time constant in [`lib/core/data/api.dart`](lib/core/data/api.dart), so pass `API_URL` to `flutter build` too. To run the API locally, see [`backend/README.md`](../backend/README.md).
+
+An invitation link opens `API_URL`'s page `/g/{id}`. To try the app's side without a server that vouches for it:
+
+```sh
+adb shell am start -a android.intent.action.VIEW -d "kettik://open/g/<game id>"
+```
 
 ## Layout
 
